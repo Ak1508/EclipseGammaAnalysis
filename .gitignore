@@ -1,0 +1,29 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# DICOM and clinical data
+*.dcm
+*.DCM
+data/
+
+# Gamma analysis results
+gamma_results/
+results/
+*.npy
+*.npz
+*.mat
+
+# macOS system files
+.DS_Store
+
+# VS Code settings
+.vscode/
+
+# Logs
+*.log
+log.txt
