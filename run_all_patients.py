@@ -32,7 +32,7 @@ calc_patients = {
 
 # patients = sorted(qa_patients & calc_patients)
 
-patients = ["VCU_V18UPG_12"]
+patients = ["VCU_V18UPG_15"]
 
 print(f"Found {len(patients)} matching patients")
 
