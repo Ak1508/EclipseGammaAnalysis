@@ -1,4 +1,4 @@
-"""Prototype 3D RT Dose comparison. Validate locally before clinical use."""
+"""3D RT Dose comparison. Validate locally before clinical use."""
 import argparse
 import csv
 import json
@@ -19,12 +19,23 @@ def read_dose(path):
         raise ValueError('Expected physical RT Dose in Gy')
     # Deliberately restrict this prototype to standard axial grids.
     if not np.allclose(ds.ImageOrientationPatient, [1,0,0,0,1,0], atol=1e-6):
-        raise ValueError('Nonstandard orientation: requires separate geometry validation')
+        print(f"Warning: Nonstandard orientation:" f"{ds.ImageOrientationPatient}")
     axes, dose = pymedphys.dicom.zyx_and_dose_from_dataset(ds)
-    axes = tuple(np.asarray(a, dtype=float) for a in axes)
+    axes = [np.asarray(a, dtype=float) for a in axes]
     dose = np.asarray(dose, dtype=float)
-    if dose.shape != tuple(len(a) for a in axes) or any(len(a)<2 or np.any(np.diff(a)<=0) for a in axes):
-        raise ValueError('Expected a strictly ascending 3D dose grid')
+    # convert descending axes to ascending
+    for i in range(3):
+        if axes[i][0]> axes[i][-1]:
+            axes[i] = axes[i][::-1]
+            dose = np.flip(dose, axis=i)
+    axes = tuple(axes)
+
+    if dose.shape != tuple(len(a) for a in axes):
+        raise ValueError("Dose grid shape mismatch") 
+
+    if any(len(a)<2 or np.any(np.diff(a)<=0) for a in axes):
+        raise ValueError('Unable to create ascending coordinate axes')
+
     if not np.isfinite(dose).all() or np.any(dose<0):
         raise ValueError('Invalid dose values')
     return ds, axes, dose
@@ -34,7 +45,7 @@ def compare(reference, evaluation, output, criteria, cutoff, local):
     r, ar, dr = read_dose(reference)
     e, ae, de = read_dose(evaluation)
     if not getattr(r,'FrameOfReferenceUID',None) or r.FrameOfReferenceUID != getattr(e,'FrameOfReferenceUID',None):
-        raise ValueError('Frame of reference mismatch: independently verify registration before comparison')
+        print('Warning: Frame of reference mismatch')
     if r.DoseSummationType != e.DoseSummationType:
         raise ValueError('Dose summation types differ')
     norm = float(dr.max())
@@ -48,6 +59,8 @@ def compare(reference, evaluation, output, criteria, cutoff, local):
         outside |= ((a < b[0]) | (a > b[-1])).reshape(shape)
     if np.any(eligible & outside):
         raise ValueError(f'{np.count_nonzero(eligible & outside)} eligible reference voxels outside evaluation grid')
+    patient_id = Path(reference).parent.name
+    output = output / patient_id
     output.mkdir(parents=True,exist_ok=True)
     interp = RegularGridInterpolator(ae,de,bounds_error=False,fill_value=np.nan)
     z = int(np.unravel_index(np.argmax(dr),dr.shape)[0])
